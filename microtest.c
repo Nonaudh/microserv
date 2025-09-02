@@ -12,6 +12,7 @@
 typedef struct s_client
 {
 	int id;
+	char buff[4096];
 } t_client;
 
 t_client clients[1024];
@@ -23,8 +24,8 @@ fd_set current;
 fd_set read_set;
 fd_set write_set;
 
-char	write_buff[987654321];
-char	read_buff[987654321];
+char	write_buff[4096];
+char	read_buff[4096];
 
 void	putstr_fd(char *msg, int fd)
 {
@@ -113,12 +114,50 @@ int	main(int argc, char **argv)
 					FD_SET(cli_fd, &current);
 
 					clients[cli_fd].id = curr_id++;
+					bzero(&clients[cli_fd].buff, sizeof(clients[cli_fd].buff));
 
 					sprintf(write_buff, "Client %d just arrived\n", clients[cli_fd].id);
 					send_to_cli(cli_fd);
 				}
-			}
+
+				else
+				{
+					int ret = recv(fd, read_buff, 4096 - 1, 0);
+					if (ret <= 0)
+					{
+						sprintf(write_buff, "Client %d just disconnected\n", clients[fd].id);
+						send_to_cli(fd);
+						close(fd);
+						FD_CLR(fd, &current);
+						clients[fd].id = -1;
+					}
+					else
+					{
+						read_buff[ret] = 0;
+						int msg_len = strlen(clients[fd].buff);
+
+						for (int i = 0; i <= ret; i++)
+						{
+							if (read_buff[i] != '\n')
+							{
+								if (msg_len < 4096 - 1)
+								{
+									clients[fd].buff[msg_len] = read_buff[i];
+									msg_len++;
+								}
+							}
+							else
+							{
+								clients[fd].buff[msg_len] = 0;
+								sprintf(write_buff, "Client %d : %s\n", clients[fd].id, clients[fd].buff);
+								send_to_cli(fd);
+								bzero(&clients[fd].buff, sizeof(clients[fd].buff));
+								msg_len = 0;
+							}
+						}
+					}
+				}
+			}	
 		}
 	}
-
 }
